@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>114_09_生存小遊戲（最終平衡版）</title>
+<style>
+body{margin:0;font-family:Arial;background:linear-gradient(#000,#222);color:#fff;display:flex;justify-content:center;align-items:center;height:100vh}
+.game{background:#1c1c1c;padding:20px;border-radius:16px;width:520px;box-shadow:0 0 25px #000}
+button{margin:4px;padding:10px;border:none;border-radius:8px;cursor:pointer;font-weight:bold}
+#act{background:#e74c3c;color:#fff}
+#rest{background:#3498db;color:#fff}
+#build{background:#9b59b6;color:#fff}
+#weapon{background:#f1c40f}
+#attack{background:#f39c12;color:#fff}
+#defense{background:#1abc9c;color:#fff}
+#restart{background:#2ecc71;display:none}
+.log{background:#000;height:130px;overflow:auto;padding:6px;font-size:13px;margin-top:6px;border-radius:6px}
+.bar{height:12px;background:#555;border-radius:6px;overflow:hidden}
+.bar-inner{height:100%;background:#4caf50}
+select{width:48%;padding:6px;margin:2px 1%}
+#summary{display:none;background:#111;padding:10px;border-radius:12px;margin-top:8px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="game">
+<h2>🧟 生存小遊戲（最終平衡版）</h2>
+<select id="mode" onchange="setMode()">
+<option value="normal">普通模式</option>
+<option value="hard">困難模式</option>
+</select>
+<select id="area" onchange="setArea()">
+<option value="safe">安全區</option>
+<option value="danger">危險區</option>
+</select>
+天數：<span id="day">1</span>｜<span id="time">白天</span><br>
+最高紀錄：<span id="record">0</span> 天<br>
+生命：<span id="hpText">100</span>
+<div class="bar"><div id="hpBar" class="bar-inner"></div></div>
+食物：<span id="food">5</span>｜醫療：<span id="med">2</span><br>
+武器等級：<span id="weaponLv">0</span>｜防具等級：<span id="defenseLv">0</span><br>
+喪屍血量：<span id="zombies">100</span>
+<button id="act" onclick="action()">⚔ 外出</button>
+<button id="rest" onclick="rest()">💤 休息</button>
+<button id="build" onclick="build()">🏠 基地</button>
+<button id="weapon" onclick="upgradeWeapon()">🗡 武器</button>
+<button id="defense" onclick="upgradeDefense()">🛡 防具</button>
+<button id="attack" onclick="attackZombie()">🪓 攻擊喪屍</button>
+<button id="restart" onclick="restart()">🔄 重來</button>
+<div class="log" id="log"></div>
+<div id="summary"></div>
+</div>
+<script>
+let hp=100,day=1,food=5,med=2,zombieHp=100,zombieAtk=[2,5],base=0,weapon=0,defense=0;
+let night=false,gameOver=false,mode='normal',area='safe';
+let exploreCount=0,bossCount=0;
+let record=localStorage.getItem('record')||0;
+document.getElementById('record').textContent=record;
+
+function setMode(){mode=document.getElementById('mode').value;log('模式：'+(mode==='hard'?'困難':'普通'));}
+function setArea(){area=document.getElementById('area').value;log('探索區域：'+(area==='danger'?'危險':'安全'));}
+
+function ui(){
+ document.getElementById('day').textContent=day;
+ document.getElementById('time').textContent=night?'夜晚':'白天';
+ document.getElementById('hpText').textContent=hp;
+ document.getElementById('hpBar').style.width=hp+'%';
+ document.getElementById('food').textContent=food;
+ document.getElementById('med').textContent=med;
+ document.getElementById('weaponLv').textContent=weapon;
+ document.getElementById('defenseLv').textContent=defense;
+ document.getElementById('zombies').textContent=zombieHp;
+}
+
+function log(t){const l=document.getElementById('log');l.innerHTML+=`第${day}天：${t}<br>`;l.scrollTop=l.scrollHeight}
+
+function randomEvent(){
+ let r=Math.random();
+ if(r<0.15){hp-=10;log('惡劣天氣，失去10生命');}
+ else if(r<0.25){let gain=Math.floor(Math.random()*2)+1; med+=gain; log('找到醫療物資 +'+gain);}
+ else if(r<0.35){food+=2;log('找到補給 +2 食物');}
+ else if(r<0.45){log('暴擊！本日傷害提升'); return 1.5;}
+ return 1;
+}
+
+function nextDay(){
+ day++;night=!night;
+ let zombieInc=mode==='hard'?2:1;
+ zombieInc*=area==='danger'?1.5:1;
+ zombieHp+=Math.floor(zombieInc*10);
+ if(day%10===0){bossCount++;log('⚠ BOSS 出現！血量大幅增加');zombieHp+=50;}
+ if(hp<=0) end();
+ ui();
+}
+
+function action(){
+ if(gameOver) return;
+ exploreCount++;
+ let multi=randomEvent();
+ let dmg=(Math.floor(Math.random()*(zombieAtk[1]-zombieAtk[0]+1))+zombieAtk[0]+(night?3:0))*(mode==='hard'?1.2:1);
+ dmg-=weapon*2+defense*2;if(dmg<0)dmg=0;dmg=Math.floor(dmg*multi);
+ if(food>0) food--; else {dmg+=10;log('沒有食物，體力下降');}
+ if(Math.random()<0.7){let gain=Math.random()<0.25?Math.floor(Math.random()*3)+3:Math.floor(Math.random()*2)+1;food+=gain; log('外出找到 '+gain+' 食物');}
+ hp-=dmg; log('喪屍攻擊傷害 '+dmg);
+ if(Math.random()<0.25){let counter=Math.floor(Math.random()*3)+1; hp-=counter; log('喪屍反擊，失去 '+counter+' 生命');}
+ nextDay();
+}
+
+function attackZombie(){
+ if(gameOver) return;
+ if(zombieHp<=0){log('沒有喪屍可以攻擊'); return;}
+ let crit=Math.random()<0.2?2:1;
+ let atk=(Math.floor(Math.random()*5)+3 + weapon*2)*crit;
+ zombieHp-=atk;
+ if(zombieHp<0) zombieHp=0;
+ if(crit>1) log('💥 暴擊！攻擊造成 '+atk+' 傷害，剩餘喪屍血量：'+zombieHp);
+ else log('攻擊造成 '+atk+' 傷害，剩餘喪屍血量：'+zombieHp);
+ ui();
+}
+
+function rest(){
+ if(gameOver) return;
+ if(med>0){med--;hp+=30;log('使用醫療恢復 30 生命');} else hp+=15; log('休息恢復 15 生命');
+ if(hp>100) hp=100;
+ nextDay();
+}
+
+function build(){
+ if(food>=2){food-=2;base++;log('基地升級，提升生存穩定性');} else log('食物不足');nextDay();
+}
+
+function upgradeWeapon(){
+ if(food>=3){food-=3;weapon++;log('武器升級，攻擊力提升');} else log('食物不足');
+}
+
+function upgradeDefense(){
+ if(food>=3){food-=3;defense++;log('防具升級，減少受到傷害');} else log('食物不足');
+}
+
+function end(){
+ gameOver=true;hp=0;
+ if(day-1>record){record=day-1;localStorage.setItem('record',record);} 
+ document.getElementById('record').textContent=record;
+ document.getElementById('summary').style.display='block';
+ document.getElementById('summary').innerHTML=`<b>🏆 遊戲結算</b><br>生存天數：${day-1}<br>外出次數：${exploreCount}<br>BOSS 次數：${bossCount}<br>最高紀錄：${record}`;
+ document.getElementById('restart').style.display='block';
+ log('☠ 生存失敗');
+}
+
+function restart(){location.reload();}
+
+ui();log('遊戲開始');
+</script>
+</body>
+</html>
